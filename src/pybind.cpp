@@ -13,6 +13,8 @@
 #include <slideio/transformer/wrappers.hpp>
 #include <slideio/transformer/colorspace.hpp>
 #include <slideio/transformer/transformationtype.hpp>
+#include <slideio/transformer/stainpreset.hpp>
+#include <slideio/transformer/stainseparationwrap.hpp>
 #include <slideio/core/colorprofile.hpp>
 
 namespace py = pybind11;
@@ -248,7 +250,8 @@ PYBIND11_MODULE(slideiopybind, m) {
         .value("LaplacianFilter", slideio::TransformationType::LaplacianFilter)
         .value("BilateralFilter", slideio::TransformationType::BilateralFilter)
         .value("CannyFilter", slideio::TransformationType::CannyFilter)
-        .value("ColorManagement", slideio::TransformationType::ColorManagement);
+        .value("ColorManagement", slideio::TransformationType::ColorManagement)
+        .value("StainSeparation", slideio::TransformationType::StainSeparation);
     py::class_<slideio::TransformationWrapper>(m, "Transformation")
         .def_property_readonly("type", &slideio::TransformationWrapper::getType, "Type of transformation");
     py::class_<slideio::ColorTransformationWrap, slideio::TransformationWrapper>(m, "ColorTransformation")
@@ -357,6 +360,56 @@ PYBIND11_MODULE(slideiopybind, m) {
                       " supplying it makes the conversion colorimetric even for a slide"
                       " that carries no profile, so MissingProfilePolicy.FAIL no longer"
                       " applies. Assign None to clear it.");
+    py::enum_<slideio::StainPreset>(m, "StainPreset")
+        .value("HE", slideio::StainPreset::HE)
+        .value("HDAB", slideio::StainPreset::HDAB)
+        .value("HED", slideio::StainPreset::HED)
+        .value("CUSTOM", slideio::StainPreset::Custom);
+    py::class_<slideio::StainSeparationWrap, slideio::TransformationWrapper>(m, "StainSeparation",
+        "Separates brightfield RGB into per-stain amounts (colour deconvolution).\n\n"
+        "The method is Ruifrok and Johnston's. For each pixel with channel intensities\n"
+        "I = (R, G, B) and background (white-level) intensity I0:\n\n"
+        "1. optical density OD_c = -log10(clamp(I_c, 1, I0) / I0), per channel (the\n"
+        "   lower clamp of 1 only avoids log(0));\n"
+        "2. stain amounts C = OD * M^-1, where M has one unit-length OD vector per row\n"
+        "   (the stains, plus, for a two-stain matrix, a third complementary row built\n"
+        "   the ImageJ way);\n"
+        "3. the stain channels of C are returned as float32, in matrix order and named\n"
+        "   after the stains. Units are optical density; values are never clamped, so a\n"
+        "   negative amount means the pixel lies off the stain plane.\n\n"
+        "The optional residual channel ('Residual', appended last, two-stain matrices\n"
+        "only) is the amount along the complementary row.\n\n"
+        "Input must be three channels of uint8 or uint16, used as encoded (no sRGB\n"
+        "linearisation). background is I0: 0 means auto (255 for 8-bit; 2^bits-1 for\n"
+        "16-bit data whose significant bits are known, else 65535), otherwise a value\n"
+        ">= 1. Configuration errors raise RuntimeError when transform_scene is called,\n"
+        "not on the first tile read.\n\n"
+        "Relation to other tools: the matrices match ImageJ's Colour Deconvolution and\n"
+        "the OD formula is plain base-10 optical density, but the numbers are not equal\n"
+        "to other tools' output, by design. ImageJ rescales OD to an 8-bit 0-255 display\n"
+        "range and offsets intensities by one, so its numbers are a monotone rescaling\n"
+        "of ours. scikit-image rgb2hed divides OD by 6, works on [0, 1] input, does not\n"
+        "normalise rows, uses its own HED matrix, and in recent versions clamps negative\n"
+        "amounts to zero.")
+        .def(py::init<>())
+        .def_property_readonly("type", &slideio::StainSeparationWrap::getType, "Type of transformation")
+        .def_property("preset", &slideio::StainSeparationWrap::getPreset,
+                      &slideio::StainSeparationWrap::setPreset,
+                      "Stain preset (default HE). Custom stains set earlier are kept.")
+        .def_property("residual", &slideio::StainSeparationWrap::getResidual,
+                      &slideio::StainSeparationWrap::setResidual,
+                      "Append a 'Residual' channel (two-stain matrices only; default False)")
+        .def_property("background", &slideio::StainSeparationWrap::getBackground,
+                      &slideio::StainSeparationWrap::setBackground,
+                      "Background intensity I0; 0 (default) means auto, otherwise >= 1")
+        .def_property_readonly("stain_names", &slideio::StainSeparationWrap::getStainNames,
+                               "Names of the stain output channels")
+        .def_property_readonly("stain_vectors", &slideio::StainSeparationWrap::getStainVectors,
+                               "Optical-density vector of each stain as configured (before normalisation), one row per stain")
+        .def("set_custom_stains", &slideio::StainSeparationWrap::setCustomStains,
+             py::arg("names"), py::arg("vectors"),
+             "Supply 2 or 3 named optical-density vectors (each a sequence of 3 floats)"
+             " and select StainPreset.CUSTOM.");
     py::enum_<slideio::DataType>(m, "DataType")
         .value("Byte", slideio::DataType::DT_Byte)
         .value("Int8", slideio::DataType::DT_Int8)

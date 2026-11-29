@@ -33,6 +33,7 @@ class TestTransformationType(unittest.TestCase):
         "LaplacianFilter",
         "BilateralFilter",
         "CannyFilter",
+        "StainSeparation",
     ]
 
     def test_enum_is_exported(self):
@@ -87,7 +88,8 @@ class TestStarImport(unittest.TestCase):
         namespace = {}
         exec("from slideio import *", namespace)
         for name in ("Compression", "DataType", "MetadataFormat",
-                     "TransformationType", "ColorManagement", "ColorTarget"):
+                     "TransformationType", "ColorManagement", "ColorTarget",
+                     "StainSeparation", "StainPreset"):
             with self.subTest(name=name):
                 self.assertIn(name, namespace)
 
