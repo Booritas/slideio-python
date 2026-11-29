@@ -4,6 +4,34 @@ All notable changes to the slideio Python package are recorded here. Changes
 inside the C++ library are summarised as they affect a Python caller; the full
 history is in the [slideio repository](https://github.com/Booritas/slideio).
 
+## [Unreleased]
+
+### Python API
+
+`StainSeparation` splits a brightfield RGB scene into one `float32` channel per
+stain, holding the stain amount in optical-density units (Ruifrok–Johnston
+colour deconvolution). Use it with `transform_scene`:
+
+```python
+sep = slideio.StainSeparation()          # H&E by default
+hed = slideio.transform_scene(scene, [sep])
+hed.get_channel_name(0)                   # "Hematoxylin"
+```
+
+`StainPreset` selects `HE`, `HDAB`, `HED` or `CUSTOM` (via
+`set_custom_stains(names, vectors)`); `residual` adds a "Residual" channel for
+two-stain matrices; `background` sets the white level, 0 meaning automatic
+(255 for 8-bit, the slide's significant bits for 16-bit). Amounts are not
+clamped. Only 3-channel 8- or 16-bit input is accepted.
+
+A transformed scene now reports the channel names its transformations give,
+so `get_channel_name` on a stain-separated scene returns the stain names.
+
+### slideio C++ library
+
+The `extern/slideio` submodule moves from `43d1d380` to `c56bd092`, which adds
+the `StainSeparation` transformation.
+
 ## [2.11.1] - 2026-11-22
 
 ### Python API
