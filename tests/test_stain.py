@@ -58,6 +58,23 @@ class TestStainSeparation(unittest.TestCase):
         np.testing.assert_allclose(
             sep.stain_vectors, [[0.65, 0.70, 0.29], [0.27, 0.57, 0.78]])
 
+    def test_custom_stains_end_to_end(self):
+        sep = slideio.StainSeparation()
+        sep.set_custom_stains(["H", "D"], [[0.65, 0.70, 0.29], [0.27, 0.57, 0.78]])
+        with slideio.open_slide(_svs_path(), "AUTO") as slide:
+            out = slideio.transform_scene(slide.get_scene(0), [sep])
+            self.assertEqual(out.num_channels, 2)
+            self.assertEqual(out.get_channel_name(0), "H")
+            self.assertEqual(out.get_channel_name(1), "D")
+            tile = out.read_block((0, 0, 64, 64))
+            self.assertEqual(tile.dtype, np.float32)
+            self.assertTrue(np.isfinite(tile).all())
+
+    def test_wrong_length_vector_raises(self):
+        sep = slideio.StainSeparation()
+        with self.assertRaises(TypeError):
+            sep.set_custom_stains(["H", "D"], [[1, 0], [0, 1, 0]])
+
     def test_background_validation(self):
         sep = slideio.StainSeparation()
         sep.background = 240
