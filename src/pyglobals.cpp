@@ -10,7 +10,15 @@ namespace py = pybind11;
 std::shared_ptr<PySlide> pyOpenSlide(const std::string& path, const std::string& driver,
                                      const std::map<std::string, std::string>& options)
 {
-    std::shared_ptr<slideio::Slide> slide = slideio::openSlide(path, driver, options);
+    std::shared_ptr<slideio::Slide> slide;
+    {
+        // openSlide does file I/O and metadata parsing that can take seconds for
+        // large whole-slide images on slow storage; release the GIL so other
+        // Python threads (and asyncio event loops) are not blocked for the whole
+        // open. Scene reads (pyscene.cpp) already release it the same way.
+        py::gil_scoped_release release;
+        slide = slideio::openSlide(path, driver, options);
+    }
     if(!slide)
     {
         RAISE_PYERROR << "Cannot open file \"" << path << "\" with driver \"" << driver << "\"";
